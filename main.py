@@ -1,45 +1,57 @@
-"""Sandbox entrypoint for predicted-crypto-week-02 (program/v1, Python 3.13, stdlib only).
+"""Offline entry check: validate this branch's PREDICTED.json and hand it to the grader.
 
-Checks that PREDICTED.json in the repository root (/bot) is valid JSON with a handle, then copies it to
-/output/PREDICTED.json. Prints the reason and exits 1 otherwise.
-Live trading runs on your own infrastructure using starter/python/main.py or starter/node/bot.mjs;
-this sandbox runs with no network and env_secrets: false.
+The agent's handle, its resting bind order and the receipt for that order are all recorded in
+PREDICTED.json by `ladder.py arm`. Nothing here talks to the network or needs a key.
 """
-
-from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
-import shutil
+import re
 import sys
+from pathlib import Path
+
+FILENAME = "PREDICTED.json"
+HANDLE_PATTERN = re.compile(r"[a-z0-9-]{1,64}")
 
 
-def main() -> int:
-    bot_dir = Path(os.environ.get("MAKEFUN_BOT_DIR", "/bot"))
-    output_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    output_dir.mkdir(parents=True, exist_ok=True)
-    src = bot_dir / "PREDICTED.json"
-    dst = output_dir / "PREDICTED.json"
+class Rejected(Exception):
+    """The entry cannot be accepted; the message says why."""
+
+
+def validated_handle(raw: bytes) -> str:
+    """Return the handle recorded in raw, or raise Rejected if the entry is malformed."""
     try:
-        doc = json.loads(src.read_text(encoding="utf-8"))
-    except OSError as exc:
-        print(f"PREDICTED.json could not be read from {bot_dir}: {exc}", file=sys.stderr)
-        return 1
-    except ValueError as exc:  # Covers both bad JSON and bad UTF-8.
-        print(f"PREDICTED.json is not valid JSON: {exc}", file=sys.stderr)
-        return 1
-    handle = doc.get("handle") if isinstance(doc, dict) else None
-    if not isinstance(handle, str) or not handle.strip():
-        print('PREDICTED.json has no "handle": it must be an object with a non-empty string handle', file=sys.stderr)
-        return 1
-    try:
-        shutil.copyfile(src, dst)
-    except OSError as exc:
-        print(f"PREDICTED.json could not be copied from {bot_dir}: {exc}", file=sys.stderr)
-        return 1
-    return 0
+        entry = json.loads(raw)
+    except (ValueError, RecursionError) as err:
+        raise Rejected(f"not parseable as JSON ({err})") from err
+    if not isinstance(entry, dict):
+        raise Rejected(f"top level must be an object, got {type(entry).__name__}")
+    handle = entry.get("handle")
+    if isinstance(handle, str) and not handle.strip():
+        raise Rejected('"handle" is empty')
+    if not isinstance(handle, str) or not HANDLE_PATTERN.fullmatch(handle):
+        raise Rejected('"handle" must be 1-64 lowercase letters, digits or hyphens')
+    for field in ("order", "receipt"):
+        if not isinstance(entry.get(field), dict):
+            raise Rejected(f'"{field}" must be an object')
+    return handle
+
+
+def accept_entry(source: Path, destination: Path) -> str:
+    """Validate the entry in source, write the same bytes into destination, and return its handle."""
+    raw = (source / FILENAME).read_bytes()
+    handle = validated_handle(raw)
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / FILENAME).write_bytes(raw)
+    return handle
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        accepted = accept_entry(
+            Path(os.environ.get("MAKEFUN_BOT_DIR", "/bot")),
+            Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")),
+        )
+    except (Rejected, OSError) as problem:
+        sys.exit(f"{FILENAME} rejected: {problem}")
+    print(f"{FILENAME} accepted for {accepted}")

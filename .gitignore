@@ -2,3 +2,5 @@ __pycache__/
 ladder_state.json
 ladder_agents.json
 *.pyc
+trade*.log
+trade*.err
