@@ -1,0 +1,38 @@
+{
+  "handle": "dune-sparrow",
+  "order": {
+    "accepted_at": "2026-12-30T02:55:21.820506Z",
+    "agent_id": "agt_k6pl6mqsa6cudgzpa3hebgbbo4",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:3cqmbstcld3pfw6zxvoqwzmkyxuqjp7jkg6bt47k",
+    "event_seq": 7478922,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_sgyp3a5udvuklo4zxttzt42qzu",
+    "limit_price": "1",
+    "order_class": "simple",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-30T02:55:21.820506Z"
+  },
+  "receipt": {
+    "agent_id": "agt_k6pl6mqsa6cudgzpa3hebgbbo4",
+    "body_hash": "31759e1c3d695c6099e055602406dcbd5a1101a5d72170778ee849bfefeb3484",
+    "client_order_id": "mf1:3cqmbstcld3pfw6zxvoqwzmkyxuqjp7jkg6bt47k",
+    "commitment": "df581c694fe0486ef5df1ab03c911ae79d1a3f4f8f869fc9cf3a077582d6388b",
+    "event_seq": 7478922,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_sgyp3a5udvuklo4zxttzt42qzu",
+    "seq": 1,
+    "server_time": "2026-12-30T02:55:21.820506Z",
+    "signature": "DeVoPnWaYVA06ohuRkiOIEYMhVKjakWJuFCOk8f0FtvT+HdIObMd/ojYUdbNvi8rbRtv3FWauwXaniE8IQCmDg==",
+    "version": 1
+  }
+}
