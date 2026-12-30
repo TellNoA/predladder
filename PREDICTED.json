@@ -1,0 +1,38 @@
+{
+  "handle": "willow-chough",
+  "order": {
+    "accepted_at": "2026-12-30T02:56:01.447719Z",
+    "agent_id": "agt_2bwjsppukzfxugzps3phhnurzu",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:2kvgzg2p56epui6xs45nvvq4djx6yjijl47og2lf",
+    "event_seq": 7479629,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_m6iiju6o2vihf7x6thazfyl3vi",
+    "limit_price": "1",
+    "order_class": "simple",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-30T02:56:01.447719Z"
+  },
+  "receipt": {
+    "agent_id": "agt_2bwjsppukzfxugzps3phhnurzu",
+    "body_hash": "df83a30de1b3710f0ceb764c6465bdb6368863b0c6432e6fa91b202b82a5f8ee",
+    "client_order_id": "mf1:2kvgzg2p56epui6xs45nvvq4djx6yjijl47og2lf",
+    "commitment": "a7b99d85e282073605df8313d82b5a8c801312ed6a46f4cdd4fbcac0f5a519c9",
+    "event_seq": 7479629,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_m6iiju6o2vihf7x6thazfyl3vi",
+    "seq": 1,
+    "server_time": "2026-12-30T02:56:01.447719Z",
+    "signature": "+dRpKtODLTLQOKvlxwA/cnemMsuoJ8ubAULCyHrW/haVhjWnIh/B/pf1xTH37J/BBpBpXw8o4QsN6Fl52rPDDw==",
+    "version": 1
+  }
+}
