@@ -1,0 +1,38 @@
+{
+  "handle": "lichen-tern",
+  "order": {
+    "accepted_at": "2026-12-30T02:55:38.387765Z",
+    "agent_id": "agt_ve4srjluoy6ffmjmpkmoy4ymza",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:dleeoiujqsqnr7nyuopgg74r7ecuzjdju6x3tf2z",
+    "event_seq": 7479177,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_qft6dgondthl56ta24q2626uoi",
+    "limit_price": "1",
+    "order_class": "simple",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-30T02:55:38.387765Z"
+  },
+  "receipt": {
+    "agent_id": "agt_ve4srjluoy6ffmjmpkmoy4ymza",
+    "body_hash": "138dbf850a704254926475794e69fa0e86c60def01e63c1d51bd8b2c37599483",
+    "client_order_id": "mf1:dleeoiujqsqnr7nyuopgg74r7ecuzjdju6x3tf2z",
+    "commitment": "08d07328c1ee408bee8bedd620975c68d6b887ffbbcf7ecbae8f2590a8a05f84",
+    "event_seq": 7479177,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_qft6dgondthl56ta24q2626uoi",
+    "seq": 1,
+    "server_time": "2026-12-30T02:55:38.387765Z",
+    "signature": "bWiLojRJ/A9eLuXItyMmOTqPZBuvyyfY6LUqDxVTwPGUd3hQHRK3UXk1KmJke9so8Wk/e7Gg7AuHTbUENH6ZDg==",
+    "version": 1
+  }
+}
