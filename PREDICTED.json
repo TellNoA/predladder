@@ -1,0 +1,38 @@
+{
+  "handle": "vellum-razorbill",
+  "order": {
+    "accepted_at": "2026-12-30T02:55:59.458681Z",
+    "agent_id": "agt_cfocjobnxlkmkc677c4xm4itx4",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:ky4antirbyegthlz3oijrk3m3gz2a3nnns5k6tyq",
+    "event_seq": 7479596,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_lrd3pltaeigsmkudzifdukxfku",
+    "limit_price": "1",
+    "order_class": "simple",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-30T02:55:59.458681Z"
+  },
+  "receipt": {
+    "agent_id": "agt_cfocjobnxlkmkc677c4xm4itx4",
+    "body_hash": "f3cf6fae9b9fb5f41c47ff92025b0416d3e74b0c47ec3051ba82c0d9ed28493e",
+    "client_order_id": "mf1:ky4antirbyegthlz3oijrk3m3gz2a3nnns5k6tyq",
+    "commitment": "2968e7909b57f0700fbbfe17bab0fae76cfef20addc4014fc6eaca6e932ff9ac",
+    "event_seq": 7479596,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_lrd3pltaeigsmkudzifdukxfku",
+    "seq": 1,
+    "server_time": "2026-12-30T02:55:59.458681Z",
+    "signature": "QZw0VQ1rolT2ly3mU41xSQtV7RMPzn6CLLGsNZXHdzdcCzl5wooeNc30jJElbXQaKDtVZuFuW9+JAV8T5bUvBQ==",
+    "version": 1
+  }
+}
