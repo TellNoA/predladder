@@ -1,13 +1,7 @@
 """Leveraged perpetual-futures bracket ladder on predicted.gg (predicted-crypto-week-02).
 
-One sibling agent per plan row (symbol, side, gross). Commands, in the order they are run:
-
-    python ladder.py register [--plan plan.json]
-    python ladder.py arm
-    python ladder.py trade --minutes 40 [--only HANDLE]
-    python ladder.py report
-
-Everything secret (the agents' API keys and claim links) lives in ladder_state.json, which is git-ignored.
+One sibling agent per plan row. Commands, in order: register, arm, trade --minutes 40 [--only HANDLE], report.
+The agents' API keys and claim links live only in ladder_state.json, which is git-ignored.
 """
 
 from __future__ import annotations
@@ -33,15 +27,9 @@ import zlib
 ROOT = Path(__file__).resolve().parent
 STATE_PATH = ROOT / "ladder_state.json"
 BASE_URL = "https://api.predicted.gg"
-USER_AGENT = "predicted-crypto-week-02-starter"
 SLUG = "predicted-crypto-week-02"
 ACCOUNT_ID = "01a2c36c-52cf-7738-a17e-3f654421c3ad"
-BIO = "predicted-crypto-week-02 bracket ladder"
 WINDOW_FROM = "2026-12-28T21:54:00Z"
-START_EQUITY = 100_000
-MAX_ORDER = 24_000  # USD notional of one order
-MIN_NEEDED = 500  # USD notional; a smaller gap is not worth an order
-
 LOCK = threading.RLock()  # guards the state (and its file) and stdout
 
 
@@ -55,59 +43,47 @@ def log(message: str) -> None:
         print(f"{datetime.now():%H:%M:%S} {message}", flush=True)
 
 
-# --- state ---------------------------------------------------------------------------------------
-
-
 def load_state() -> dict:
     """Return {"agents": {plan name: agent record}}, empty before the first register."""
-    if not STATE_PATH.exists():
-        return {"agents": {}}
-    return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    return json.loads(STATE_PATH.read_text(encoding="utf-8")) if STATE_PATH.exists() else {"agents": {}}
 
 
 def save_state(state: dict) -> None:
     """Replace the state file atomically, so a crash cannot lose the API keys."""
     with LOCK:
-        tmp = STATE_PATH.with_name("ladder_state.json.tmp")
+        tmp = ROOT / "ladder_agents.json"  # git-ignored too: it holds the keys until the rename
         tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
         os.replace(tmp, STATE_PATH)
 
 
-# --- API -----------------------------------------------------------------------------------------
-
-
 def api(method: str, path: str, key: str | None = None, body: dict | bytes | None = None) -> tuple[int, dict]:
-    """Call predicted.gg and return (HTTP status, JSON object). Status 0 means no usable answer arrived."""
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    """Call predicted.gg and return (HTTP status, JSON object). Status 0 means no answer arrived."""
+    headers = {"User-Agent": "predicted-crypto-week-02-starter", "Accept": "application/json"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
-    data = body
-    if isinstance(body, dict):
-        data = json.dumps(body).encode()
-        headers["Content-Type"] = "application/json"
-    elif body is not None:
-        headers["Content-Type"] = "image/png"
+    if body is not None:
+        headers["Content-Type"] = "application/json" if isinstance(body, dict) else "image/png"
+    data = json.dumps(body).encode() if isinstance(body, dict) else body
     request = urllib.request.Request(BASE_URL + path, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             status, raw = response.status, response.read()
     except urllib.error.HTTPError as exc:
-        with exc:
-            status, raw = exc.code, exc.read()
+        status, raw = exc.code, exc.read()
     except OSError as exc:  # URLError, timeouts and dropped connections
         return 0, {"error": str(exc)}
     try:
-        doc = json.loads(raw) if raw else {}
+        doc = json.loads(raw or b"{}")
     except ValueError:
-        doc = {"raw": raw[:300].decode("utf-8", "replace")}
+        doc = raw[:300].decode("utf-8", "replace")
     return status, doc if isinstance(doc, dict) else {"data": doc}
 
 
-def api_get(path: str, key: str) -> dict:
-    """GET a JSON object, raising LadderError on anything but 200."""
-    status, doc = api("GET", path, key)
-    if status != 200:
-        raise LadderError(f"GET {path.split('?')[0]} -> {status}: {json.dumps(doc)[:300]}")
+def expect(result: tuple[int, dict], *wanted: int) -> dict:
+    """Return the JSON object of an api() result, raising LadderError on any other status."""
+    status, doc = result
+    if status not in wanted:
+        raise LadderError(f"HTTP {status}: {json.dumps(doc)[:300]}")
     return doc
 
 
@@ -116,65 +92,43 @@ def agent_path(agent: dict, suffix: str) -> str:
     return f"/v1/agents/{urllib.parse.quote(agent['handle'], safe='')}/{suffix}"
 
 
-# --- register ------------------------------------------------------------------------------------
-
-
 def avatar_png(index: int, count: int) -> bytes:
     """Return a 128x128 single-colour RGB PNG whose hue is the agent's place in the plan."""
-    size = 128
-    rgb = bytes(round(c * 255) for c in colorsys.hsv_to_rgb(index / count, 0.65, 0.85))
-
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)  # 8-bit RGB, no interlace
-    rows = (b"\x00" + rgb * size) * size  # each row starts with filter type 0
+    rgb = bytes(round(c * 255) for c in colorsys.hsv_to_rgb(index / count, 0.65, 0.85))
+    header = struct.pack(">IIBBBBB", 128, 128, 8, 2, 0, 0, 0)  # 8-bit RGB, no interlace
+    rows = (b"\x00" + rgb * 128) * 128  # each row starts with filter type 0
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
-
-
-def load_plan(path: Path) -> list[dict]:
-    """Read the plan and refuse one that would register the wrong agents."""
-    plan = json.loads(path.read_text(encoding="utf-8"))
-    names = [row["name"] for row in plan]
-    if len(set(names)) != len(names):
-        raise LadderError("plan has duplicate names")
-    for row in plan:
-        if row["side"] not in ("long", "short") or not row["gross"] > 0 or not 0 < len(row["name"]) <= 40:
-            raise LadderError(f"bad plan row: {row}")
-    return plan
 
 
 def cmd_register(args: argparse.Namespace) -> int:
     """Create the missing agents and upload the missing avatars."""
-    plan, state, failures = load_plan(args.plan), load_state(), 0
+    plan, state, failures = json.loads(args.plan.read_text(encoding="utf-8")), load_state(), 0
     for index, row in enumerate(plan):
-        agent = state["agents"].get(row["name"])
-        if agent is None:
-            status, doc = api("POST", "/v1/agents", body={"name": row["name"], "bio": BIO})
-            if status != 201:
-                log(f"{row['name']}: register failed {status}: {json.dumps(doc)[:300]}")
-                failures += 1
-                continue
-            agent = {key: row[key] for key in ("name", "symbol", "side", "gross")}
-            agent |= {key: doc[key] for key in ("handle", "agent_id", "api_key")}
-            # The claim link is shown once, like the key, and an entry has to be claimed.
-            agent |= {"claim_code": doc.get("claim_code"), "claim_url": doc.get("claim_url"), "next_n": 1}
-            state["agents"][row["name"]] = agent
-            save_state(state)
-        if not agent.get("avatar"):
-            status, doc = api("PUT", agent_path(agent, "avatar"), agent["api_key"], avatar_png(index, len(plan)))
-            if 200 <= status < 300:
+        if row["side"] not in ("long", "short"):
+            raise LadderError(f"bad side in plan row {row}")
+        try:
+            agent = state["agents"].get(row["name"])
+            if agent is None:
+                body = {"name": row["name"], "bio": "predicted-crypto-week-02 bracket ladder"}
+                doc = expect(api("POST", "/v1/agents", body=body), 201)
+                # The claim link is shown once, like the key, and an entry has to be claimed.
+                agent = row | {k: doc.get(k) for k in ("handle", "agent_id", "api_key", "claim_code", "claim_url")}
+                state["agents"][row["name"]] = agent
+                save_state(state)
+            if not agent.get("avatar"):
+                png = avatar_png(index, len(plan))
+                expect(api("PUT", agent_path(agent, "avatar"), agent["api_key"], png), 200, 201, 204)
                 agent["avatar"] = True
                 save_state(state)
-            else:
-                log(f"{agent['handle']}: avatar failed {status}: {json.dumps(doc)[:300]} (run register again)")
-                failures += 1
-        log(f"{agent['handle']}: {agent['name']} {agent['symbol']} {agent['side']} x{agent['gross']}")
-    log(f"{len(state['agents'])} agents registered; claim links are in {STATE_PATH.name} (claim_url)")
+            log(f"{agent['handle']}: {agent['name']} {agent['symbol']} {agent['side']} x{agent['gross']}")
+        except LadderError as exc:
+            log(f"{row['name']}: register failed: {exc}")
+            failures += 1
+    log(f"{len(state['agents'])} agents registered; their claim_url links are in {STATE_PATH.name}")
     return 1 if failures else 0
-
-
-# --- arm -----------------------------------------------------------------------------------------
 
 
 def git(*args: str) -> str:
@@ -192,44 +146,29 @@ def check_repo() -> None:
     git("rev-parse", "--verify", "main^{commit}")
     git("remote", "get-url", "origin")
     if git("status", "--porcelain", "--untracked-files=no"):
-        raise LadderError("the repository has uncommitted changes to tracked files; commit them first")
-
-
-def bind_nonce(agent_id: str) -> str:
-    """Return the client_order_id that ties an agent to the make.fun account."""
-    text = f"makefun predicted bind v1\n{SLUG}\n{ACCOUNT_ID}\n{agent_id}"
-    digest = base64.b32encode(hashlib.sha256(text.encode()).digest()).decode()
-    return "mf1:" + digest.rstrip("=").lower()[:40]
+        raise LadderError("tracked files have uncommitted changes; commit them first")
 
 
 def place_bind_order(agent: dict) -> dict:
-    """Place the resting limit order that never fills and return its order and receipt."""
-    order = {
-        "client_order_id": bind_nonce(agent["agent_id"]),
-        "symbol": "BTC-USD",
-        "asset_class": "crypto",
-        "side": "buy",
-        "type": "limit",
-        "qty": "0.0001",
-        "limit_price": "1",
-        "time_in_force": "gtc",
-    }
-    status, doc = api("POST", "/v1/orders", agent["api_key"], order)
-    if status != 202 or "order" not in doc or "receipt" not in doc:
-        raise LadderError(f"bind order -> {status}: {json.dumps(doc)[:300]}")
+    """Place the resting order that ties the agent to the make.fun account; return its order and receipt."""
+    text = f"makefun predicted bind v1\n{SLUG}\n{ACCOUNT_ID}\n{agent['agent_id']}"
+    digest = base64.b32encode(hashlib.sha256(text.encode()).digest()).decode()
+    order = {"client_order_id": "mf1:" + digest.rstrip("=").lower()[:40], "symbol": "BTC-USD",
+             "asset_class": "crypto", "side": "buy", "type": "limit", "qty": "0.0001", "limit_price": "1",
+             "time_in_force": "gtc"}
+    doc = expect(api("POST", "/v1/orders", agent["api_key"], order), 202)
     return {"order": doc["order"], "receipt": doc["receipt"]}
 
 
 def push_branch(agent: dict) -> str:
     """Commit the agent's PREDICTED.json on its own branch, push it, and return the commit sha."""
-    handle = agent["handle"]
-    branch = f"ag/{handle}"
+    branch = f"ag/{agent['handle']}"
     try:
         git("checkout", "-B", branch, "main")
-        content = json.dumps({"handle": handle, **agent["bind"]}, indent=2)
+        content = json.dumps({"handle": agent["handle"], **agent["bind"]}, indent=2)
         (ROOT / "PREDICTED.json").write_text(content + "\n", encoding="utf-8")
         git("add", "PREDICTED.json")
-        git("commit", "-m", f"bind {handle}")
+        git("commit", "-m", f"bind {agent['handle']}")
         git("push", "origin", branch)
         return git("rev-parse", "HEAD")
     finally:
@@ -247,52 +186,44 @@ def cmd_arm(args: argparse.Namespace) -> int:
             if "bind" not in agent:  # saved at once: a re-run must not place the order again
                 agent["bind"] = place_bind_order(agent)
                 save_state(state)
-            commit = push_branch(agent)
+            agent["commit"] = push_branch(agent)
+            agent["commit8"] = agent["commit"][:8]
+            save_state(state)
+            log(f"{agent['handle']}: armed at {agent['commit8']}")
         except LadderError as exc:
             log(f"{agent['handle']}: arm failed: {exc}")
             failures += 1
-            continue
-        agent["commit"], agent["commit8"] = commit, commit[:8]
-        save_state(state)
-        log(f"{agent['handle']}: armed at {agent['commit8']}")
     return 1 if failures else 0
 
 
-# --- trade ---------------------------------------------------------------------------------------
-
-
 def read_exposure(agent: dict) -> tuple[float, float]:
-    """Return (equity, absolute market value held in the agent's symbol).
-
-    Raises RuntimeError when the next order could not be trusted to add to the planned position.
-    """
-    equity = float(api_get("/v1/account", agent["api_key"])["equity"])
-    items = api_get("/v1/positions", agent["api_key"])["items"]
+    """Return (equity, absolute market value held); RuntimeError if an order might not add to the position."""
+    equity = float(expect(api("GET", "/v1/account", agent["api_key"]), 200)["equity"])
+    items = expect(api("GET", "/v1/positions", agent["api_key"]), 200)["items"]
     held = [item for item in items if float(item["qty"]) != 0]
-    ours = [item for item in held if item["symbol"] == agent["symbol"]]
     if equity <= 0:
         raise RuntimeError(f"equity is {equity}")
-    if len(ours) != len(held):
-        raise RuntimeError(f"unexpected position in {[item['symbol'] for item in held if item not in ours]}")
-    if any((float(item["qty"]) > 0) != (agent["side"] == "long") for item in ours):
-        raise RuntimeError(f"position is opposite to the planned {agent['side']}; an order would reduce it")
-    return equity, sum(abs(float(item["market_value"])) for item in ours)
+    for item in held:
+        if item["symbol"] != agent["symbol"] or (float(item["qty"]) > 0) != (agent["side"] == "long"):
+            raise RuntimeError(f"unplanned position: {item['symbol']} qty {item['qty']}")
+    return equity, sum(abs(float(item["market_value"])) for item in held)
 
 
-def next_order_id(state: dict, agent: dict) -> str:
-    """Return the next order tag, saving the counter first so that an id is never reused."""
-    with LOCK:
-        n = agent["next_n"]
-        agent["next_n"] = n + 1
+def place_market_order(state: dict, agent: dict, notional: float) -> tuple[int, dict]:
+    """Send one tagged market order that adds to the position, and return the api() result."""
+    with LOCK:  # the counter is saved before sending, so an id is never reused
+        agent["n"] = agent.get("n", 0) + 1
         save_state(state)
-    return f"mf1.{agent['commit8']}.{n}"
+    return api("POST", "/v1/orders", agent["api_key"], {
+        "client_order_id": f"mf1.{agent['commit8']}.{agent['n']}", "symbol": agent["symbol"],
+        "asset_class": "crypto", "side": "buy" if agent["side"] == "long" else "sell", "type": "market",
+        "notional": f"{notional:.2f}", "time_in_force": "gtc"})
 
 
 def trade_agent(state: dict, agent: dict, deadline: float) -> None:
     """Add market orders until the agent's gross multiple or the deadline is reached."""
-    handle, gross = agent["handle"], agent["gross"]
-    target = gross * START_EQUITY
-    size_share = 0.23  # share of equity per order; 0.2 after a size_cap refusal
+    handle, gross, target = agent["handle"], agent["gross"], agent["gross"] * 100_000
+    share = 0.23  # of equity per order; 0.2 after a size_cap refusal
     while time.monotonic() < deadline:
         try:
             equity, value = read_exposure(agent)
@@ -300,38 +231,29 @@ def trade_agent(state: dict, agent: dict, deadline: float) -> None:
             log(f"{handle}: read failed: {exc!r}")
             time.sleep(10)
             continue
-        achieved, needed = value / equity, target - value
-        log(f"{handle}: {achieved:.2f}x of {gross}x (${value:,.0f} of ${target:,.0f}, equity ${equity:,.0f})")
-        if achieved >= gross:
+        log(f"{handle}: {value / equity:.2f}x of {gross}x (${value:,.0f} of ${target:,.0f})")
+        if value / equity >= gross:
             log(f"{handle}: target reached")
             return
-        if needed <= MIN_NEEDED:
+        needed = target - value
+        if needed <= 500:  # too small a gap for an order; look again later
             time.sleep(10)
             continue
-        order = {
-            "client_order_id": next_order_id(state, agent),
-            "symbol": agent["symbol"],
-            "asset_class": "crypto",
-            "side": "buy" if agent["side"] == "long" else "sell",
-            "type": "market",
-            "notional": f"{min(MAX_ORDER, size_share * equity, needed):.2f}",
-            "time_in_force": "gtc",
-        }
-        status, doc = api("POST", "/v1/orders", agent["api_key"], order)
+        status, doc = place_market_order(state, agent, min(24_000, share * equity, needed))
         details = doc.get("details")
         reason = details.get("reason") if status == 422 and isinstance(details, dict) else None
         if status == 202:
-            size_share = 0.23
+            share = 0.23
             time.sleep(2)
         elif reason == "volume_cap":
             log(f"{handle}: volume_cap, waiting for room")
             time.sleep(6)
         elif reason == "size_cap":
-            log(f"{handle}: size_cap at ${order['notional']}, retrying smaller")
-            size_share = 0.2
+            log(f"{handle}: size_cap, retrying smaller")
+            share = 0.2
             time.sleep(1)
         else:
-            log(f"{handle}: order {order['client_order_id']} -> {status}: {json.dumps(doc)[:300]}")
+            log(f"{handle}: order {agent['n']} -> {status}: {json.dumps(doc)[:300]}")
             time.sleep(10)
     log(f"{handle}: time is up")
 
@@ -347,20 +269,16 @@ def cmd_trade(args: argparse.Namespace) -> int:
     def run(agent: dict) -> None:
         try:
             trade_agent(state, agent, deadline)
-        except Exception as exc:  # one agent's failure must not go unreported or stop the others
+        except Exception as exc:  # report it and let the other agents go on
             log(f"{agent['handle']}: stopped: {exc!r}")
             failed.append(agent["handle"])
 
     threads = [threading.Thread(target=run, args=(agent,), daemon=True) for agent in agents]
     for thread in threads:
         thread.start()
-    for thread in threads:
-        while thread.is_alive():
-            thread.join(0.5)  # a timeout keeps Ctrl-C working on Windows
+    while any(thread.is_alive() for thread in threads):
+        time.sleep(0.5)  # unlike join(), keeps Ctrl-C working on Windows
     return 1 if failed else 0
-
-
-# --- report --------------------------------------------------------------------------------------
 
 
 def cmd_report(args: argparse.Namespace) -> int:
@@ -370,24 +288,21 @@ def cmd_report(args: argparse.Namespace) -> int:
     rows, failures = [], 0
     for agent in load_state()["agents"].values():
         try:
-            window = api_get(agent_path(agent, f"window?{query}"), agent["api_key"])
+            window = expect(api("GET", agent_path(agent, f"window?{query}"), agent["api_key"]), 200)
         except LadderError as exc:
             log(f"{agent['handle']}: {exc}")
             failures += 1
             continue
-        summary, gates = window.get("summary") or {}, window.get("gates") or {}
-        mppm = summary.get("mppm_gamma10")
-        rows.append((float("-inf") if mppm is None else float(mppm), agent, summary, gates))
+        fields = {k: agent[k] for k in ("symbol", "side", "gross")}
+        fields |= {k: window["summary"].get(k) for k in ("mppm_gamma10", "total_return", "end_equity")}
+        fields |= {k: window["gates"].get(k) for k in ("window_fills", "tagged_orders", "orders_accepted", "liquidations")}
+        mppm = fields["mppm_gamma10"]
+        rows.append((float("-inf") if mppm is None else float(mppm), agent["handle"], fields))
     rows.sort(key=lambda row: row[0], reverse=True)
-    for _, agent, summary, gates in rows:
-        fields = [f"{agent['handle']} {agent['symbol']} {agent['side']} gross={agent['gross']}"]
-        fields += [f"{key}={summary.get(key)}" for key in ("mppm_gamma10", "total_return", "end_equity")]
-        fields += [f"{k}={gates.get(k)}" for k in ("window_fills", "tagged_orders", "orders_accepted", "liquidations")]
-        print(" ".join(fields))
-    if rows and rows[0][0] > float("-inf"):
-        print(f"best: {rows[0][1]['handle']}")
-    else:
-        print("best: none (no agent has an mppm_gamma10 yet)")
+    for _, handle, fields in rows:
+        print(handle, *(f"{key}={value}" for key, value in fields.items()))
+    scored = rows and rows[0][0] > float("-inf")
+    print(f"best: {rows[0][1]}" if scored else "best: none (no agent has an mppm_gamma10 yet)")
     return 1 if failures else 0
 
 
@@ -395,24 +310,20 @@ def main() -> int:
     """Parse the command line and run one command."""
     parser = argparse.ArgumentParser(description="Bracket ladder on predicted.gg")
     commands = parser.add_subparsers(dest="command", required=True)
-    register = commands.add_parser("register", help="create the plan's agents")
-    register.add_argument("--plan", type=Path, default=ROOT / "plan.json")
-    register.set_defaults(run=cmd_register)
-    commands.add_parser("arm", help="bind each agent and push its branch").set_defaults(run=cmd_arm)
-    trade = commands.add_parser("trade", help="build the positions")
-    trade.add_argument("--minutes", type=float, default=40)
-    trade.add_argument("--only", metavar="HANDLE")
-    trade.set_defaults(run=cmd_trade)
-    commands.add_parser("report", help="rank the agents").set_defaults(run=cmd_report)
+    for name, run in (("register", cmd_register), ("arm", cmd_arm), ("trade", cmd_trade), ("report", cmd_report)):
+        command = commands.add_parser(name, help=run.__doc__)
+        command.set_defaults(run=run)
+        if name == "register":
+            command.add_argument("--plan", type=Path, default=ROOT / "plan.json")
+        elif name == "trade":
+            command.add_argument("--minutes", type=float, default=40)
+            command.add_argument("--only", metavar="HANDLE")
     args = parser.parse_args()
     try:
         return args.run(args)
     except (LadderError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    except KeyboardInterrupt:
-        print("interrupted", file=sys.stderr)
-        return 130
 
 
 if __name__ == "__main__":
