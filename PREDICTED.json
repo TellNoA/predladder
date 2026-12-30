@@ -1,0 +1,38 @@
+{
+  "handle": "ivory-plover",
+  "order": {
+    "accepted_at": "2026-12-30T02:55:32.253573Z",
+    "agent_id": "agt_x3ovmhp5kvdx65se52mshdeiqq",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:nzgx2jjg4u6wgk5c6mvl5vjgmk4ukpypxzfqv2qs",
+    "event_seq": 7479106,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_n7l4s2dczsuwufolv5kbrlmgye",
+    "limit_price": "1",
+    "order_class": "simple",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-30T02:55:32.253573Z"
+  },
+  "receipt": {
+    "agent_id": "agt_x3ovmhp5kvdx65se52mshdeiqq",
+    "body_hash": "9c7c6bdb7879f199db2dcf165b0a9efa89d6a17c0a51839d4c0d2b28cec612a3",
+    "client_order_id": "mf1:nzgx2jjg4u6wgk5c6mvl5vjgmk4ukpypxzfqv2qs",
+    "commitment": "7b09507a68182c64a07d2f8343a9640d7d7ab758865ae716e89275c113cea96c",
+    "event_seq": 7479106,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_n7l4s2dczsuwufolv5kbrlmgye",
+    "seq": 1,
+    "server_time": "2026-12-30T02:55:32.253573Z",
+    "signature": "TNTVt+8yYPBFNp7oGvNzoREKpiQpVpB9ipwuJ56CSo5Ie/dUas+GgweRLhOucHXlYlv7qsH1YKzHh5fWE9bpAQ==",
+    "version": 1
+  }
+}
