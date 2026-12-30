@@ -31,6 +31,26 @@ SLUG = "predicted-crypto-week-02"
 ACCOUNT_ID = "01a2c36c-52cf-7738-a17e-3f654421c3ad"
 WINDOW_FROM = "2026-12-28T21:54:00Z"
 LOCK = threading.RLock()  # guards the state (and its file) and stdout
+ORDER_INTERVAL = 10.5  # seconds between orders; all bots at one address may send 60 orders per 10 minutes together
+_NEXT_SLOT = [0.0]
+GATE = threading.Lock()
+
+
+def await_order_slot() -> None:
+    """Wait for this thread's turn: how long to sleep until the next free order slot."""
+    with GATE:
+        now = time.monotonic()
+        slot = max(now, _NEXT_SLOT[0])
+        _NEXT_SLOT[0] = slot + ORDER_INTERVAL
+        wait = slot - now
+    if wait > 0:
+        time.sleep(wait)
+
+
+def hold_orders(seconds: float) -> None:
+    """Push every thread's next slot out after the API says the address is rate limited."""
+    with GATE:
+        _NEXT_SLOT[0] = max(_NEXT_SLOT[0], time.monotonic() + seconds)
 
 
 class LadderError(Exception):
@@ -239,22 +259,23 @@ def trade_agent(state: dict, agent: dict, deadline: float) -> None:
         if needed <= 500:  # too small a gap for an order; look again later
             time.sleep(10)
             continue
+        await_order_slot()
         status, doc = place_market_order(state, agent, min(24_000, share * equity, needed))
-        details = doc.get("details")
+        details = doc.get("details") if isinstance(doc, dict) else None
         reason = details.get("reason") if status == 422 and isinstance(details, dict) else None
         if status == 202:
             share = 0.23
-            time.sleep(2)
         elif reason == "volume_cap":
             log(f"{handle}: volume_cap, waiting for room")
-            time.sleep(6)
+            hold_orders(15)
         elif reason == "size_cap":
             log(f"{handle}: size_cap, retrying smaller")
             share = 0.2
-            time.sleep(1)
+        elif status == 429:
+            hold_orders(float(details.get("retry_after_seconds", 15)) + 2 if isinstance(details, dict) else 15)
         else:
             log(f"{handle}: order {agent['n']} -> {status}: {json.dumps(doc)[:300]}")
-            time.sleep(10)
+            hold_orders(5)
     log(f"{handle}: time is up")
 
 
