@@ -1,0 +1,38 @@
+{
+  "handle": "alabaster-skua",
+  "order": {
+    "accepted_at": "2026-12-30T02:56:09.965065Z",
+    "agent_id": "agt_24ycnnamncwlyofuvzfqrpmliu",
+    "asset_class": "crypto",
+    "client_order_id": "mf1:qcgbh2r3hadmh74jwagxzc5p3t23p4tk4svjwcjd",
+    "event_seq": 7479805,
+    "extended_hours": false,
+    "fees": "0",
+    "filled_qty": "0",
+    "id": "ord_6c56b35jl6l4xmybj62ugsd4b4",
+    "limit_price": "1",
+    "order_class": "simple",
+    "qty": "0.0001",
+    "seq": 1,
+    "side": "buy",
+    "status": "accepted",
+    "symbol": "BTC-USD",
+    "time_in_force": "gtc",
+    "type": "limit",
+    "updated_at": "2026-12-30T02:56:09.965065Z"
+  },
+  "receipt": {
+    "agent_id": "agt_24ycnnamncwlyofuvzfqrpmliu",
+    "body_hash": "c80a707fede1019e164774368cf1885ed592424d4dd0d5eabb477efe37059610",
+    "client_order_id": "mf1:qcgbh2r3hadmh74jwagxzc5p3t23p4tk4svjwcjd",
+    "commitment": "17d216966f55e761fe5dd5d96698ba4c67c5e59c88fd693b465e98ba8919f574",
+    "event_seq": 7479805,
+    "key_id": "receipt-398e9ec12bbe",
+    "log_origin": "predicted.gg/log",
+    "order_id": "ord_6c56b35jl6l4xmybj62ugsd4b4",
+    "seq": 1,
+    "server_time": "2026-12-30T02:56:09.965065Z",
+    "signature": "PFBgcnLLp8e2325DE/Rhn2tZYwcSEPVFcysjL00+qT24D3VwqY1b1yrWK9G0dWhwho44oeRV6AqlViQMXVliDw==",
+    "version": 1
+  }
+}
